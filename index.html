@@ -51,7 +51,7 @@
         <div class="md:col-span-7">
           <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Klucz Autoryzacji (X-Api-Secret)</label>
           <div class="relative">
-            <input type="password" id="apiSecret" autocomplete="off" placeholder="Wklej API_SECRET (nie jest zapamiętywany)"
+            <input type="password" id="apiSecret" autocomplete="off" placeholder="Wklej API_SECRET (zapisuje się lokalnie w urządzeniu)"
               class="field w-full rounded-xl pl-3.5 pr-11 py-2.5 text-sm text-slate-100 font-mono">
             <button type="button" id="toggleSecret" class="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300 transition" title="Pokaż / ukryj klucz">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -62,8 +62,8 @@
           </div>
         </div>
         <div class="md:col-span-12">
-          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Klucz odczytu linków admina (X-Api-Admin) <span class="normal-case font-medium text-slate-500">— opcjonalny, tylko do zakładki „Pobierz kartę"</span></label>
-          <input type="password" id="apiAdmin" autocomplete="off" placeholder="API_ADMIN_SECRET (nie jest zapamiętywany)" class="field w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-100 font-mono">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Klucz odczytu linków admina (X-Api-Admin) <span class="normal-case font-medium text-slate-500">— opcjonalny, tylko do zakładki „Pobierz kartę" (zapisuje się lokalnie)</span></label>
+          <input type="password" id="apiAdmin" autocomplete="off" placeholder="API_ADMIN_SECRET" class="field w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-100 font-mono">
         </div>
       </div>
     </section>
@@ -234,7 +234,7 @@
 
               <button type="button" onclick="copyMessageFromElements('resTagBadge', 'resPin', 'resAdminUrl', this)" 
                 class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center gap-1.5">
-                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 0 012-2h2a2 2 0 012 2"/></svg>
                 <span>Instrukcja SMS</span>
               </button>
             </div>
@@ -323,7 +323,7 @@
 
               <button type="button" onclick="copyMessageFromElements('fetchTagBadge', 'fetchPin', 'fetchAdminUrl', this)" 
                 class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center gap-1.5">
-                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 0 012-2h2a2 2 0 012 2"/></svg>
                 <span>Instrukcja SMS</span>
               </button>
             </div>
@@ -546,6 +546,7 @@
   <script>
     const apiUrlInput = document.getElementById('apiUrl');
     const apiSecretInput = document.getElementById('apiSecret');
+    const apiAdminInput = document.getElementById('apiAdmin');
     const saveHint = document.getElementById('saveHint');
 
     let currentPublicUrl = '';
@@ -555,21 +556,33 @@
 
     function loadSavedConfig() {
       const savedUrl = localStorage.getItem('tapcraft_api_url');
-      localStorage.removeItem('tapcraft_api_secret'); // klucz nie jest już zapamiętywany w przeglądarce
+      const savedSecret = localStorage.getItem('tapcraft_api_secret');
+      const savedAdmin = localStorage.getItem('tapcraft_api_admin');
+
       if (savedUrl && !savedUrl.includes('trycloudflare.com')) {
         apiUrlInput.value = savedUrl;
       } else {
         apiUrlInput.value = 'https://tapcraft.cytr.us';
       }
+      if (savedSecret) {
+        apiSecretInput.value = savedSecret;
+      }
+      if (savedAdmin) {
+        apiAdminInput.value = savedAdmin;
+      }
     }
 
     function saveConfig() {
       localStorage.setItem('tapcraft_api_url', apiUrlInput.value.trim());
+      localStorage.setItem('tapcraft_api_secret', apiSecretInput.value.trim());
+      localStorage.setItem('tapcraft_api_admin', apiAdminInput.value.trim());
       saveHint.classList.remove('opacity-0');
       setTimeout(() => saveHint.classList.add('opacity-0'), 1500);
     }
 
     apiUrlInput.addEventListener('input', saveConfig);
+    apiSecretInput.addEventListener('input', saveConfig);
+    apiAdminInput.addEventListener('input', saveConfig);
 
     document.getElementById('toggleSecret').addEventListener('click', () => {
       apiSecretInput.type = apiSecretInput.type === 'password' ? 'text' : 'password';
@@ -712,7 +725,7 @@
       const tagId = document.getElementById('fetch_tagId').value.trim();
       if (!tagId) { alert('Podaj ID breloka!'); return; }
 
-      const adminKey = document.getElementById('apiAdmin').value.trim();
+      const adminKey = apiAdminInput.value.trim();
       const res = await callApi('/api/get-tag', { tagId }, adminKey ? { 'X-Api-Admin': adminKey } : {});
       if (!res) return;
 
