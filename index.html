@@ -1095,6 +1095,9 @@ Nie udostępniaj tego linku innym osobom — daje dostęp do edycji breloka.`;
     }
 
     loadSavedConfig();
+    if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}
   </script>
 </body>
 </html>
