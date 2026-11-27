@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'">
+  <title>TapCraft NFC — Studio Produkcyjne v5.2</title>
+  <link rel="stylesheet" href="vendor/tailwind.css">
+  <script src="vendor/qrcode.min.js"></script>
+  <script src="vendor/html2canvas.min.js"></script>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    body { background-color: #060911; color: #f1f5f9; }
+    .panel { background: #0d1322; border: 1px solid #1e293b; }
+    .field { background: #070b14; border: 1px solid #263349; transition: border-color 0.15s, box-shadow 0.15s; }
+    .field:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12); outline: none; }
+    #consoleLog::-webkit-scrollbar { width: 5px; height: 5px; }
+    #consoleLog::-webkit-scrollbar-thumb { background: #263349; border-radius: 99px; }
+    #consoleLog::-webkit-scrollbar-track { background: transparent; }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased flex flex-col items-center py-8 px-4 sm:px-6 lg:px-8">
+
+  <div class="w-full max-w-5xl space-y-6">
+    
+    <!-- NAGŁÓWEK -->
+    <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-6 border-b border-slate-800/80">
+      <div class="flex items-center gap-4">
+        <img src="tapcraft-web/svg/tapcraft-logo-poziome-na-ciemnym.svg" alt="TapCraft" class="h-10 w-auto object-contain">
+        <span class="hidden sm:inline-block h-5 w-px bg-slate-800"></span>
+        <span class="text-xs font-mono font-semibold uppercase tracking-widest text-slate-400">Studio Produkcyjne</span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span id="saveHint" class="text-xs font-medium text-emerald-400 opacity-0 transition-opacity duration-300">✓ Zapisano</span>
+        <span class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-400">v5.2 · Mikrus VPS</span>
+      </div>
+    </header>
+
+    <!-- KONFIGURACJA API -->
+    <section class="panel rounded-2xl p-5">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+        <div class="md:col-span-5">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Adres Serwera (API Base URL)</label>
+          <input type="text" id="apiUrl" value="https://tapcraft.cytr.us" placeholder="https://tapcraft.cytr.us"
+            class="field w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-100 font-mono">
+        </div>
+        <div class="md:col-span-7">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Klucz Autoryzacji (X-Api-Secret)</label>
+          <div class="relative">
+            <input type="password" id="apiSecret" autocomplete="off" placeholder="Wklej API_SECRET (nie jest zapamiętywany)"
+              class="field w-full rounded-xl pl-3.5 pr-11 py-2.5 text-sm text-slate-100 font-mono">
+            <button type="button" id="toggleSecret" class="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300 transition" title="Pokaż / ukryj klucz">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="md:col-span-12">
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Klucz odczytu linków admina (X-Api-Admin) <span class="normal-case font-medium text-slate-500">— opcjonalny, tylko do zakładki „Pobierz kartę"</span></label>
+          <input type="password" id="apiAdmin" autocomplete="off" placeholder="API_ADMIN_SECRET (nie jest zapamiętywany)" class="field w-full rounded-xl px-3.5 py-2.5 text-sm text-slate-100 font-mono">
+        </div>
+      </div>
+    </section>
+
+    <!-- NAWIGACJA -->
+    <nav class="flex flex-wrap gap-1.5 p-1.5 bg-slate-900/90 border border-slate-800/80 rounded-2xl">
+      <button type="button" onclick="switchTab('create')" id="tab-create"
+        class="tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-slate-950 shadow-sm transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/></svg>
+        Nowy Brelok
+      </button>
+      <button type="button" onclick="switchTab('fetchCard')" id="tab-fetchCard"
+        class="tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        Karta / PDF po ID
+      </button>
+      <button type="button" onclick="switchTab('batch')" id="tab-batch"
+        class="tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+        Seria CSV
+      </button>
+      <button type="button" onclick="switchTab('status')" id="tab-status"
+        class="tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+        Status PIN
+      </button>
+      <button type="button" onclick="switchTab('changeLine')" id="tab-changeLine"
+        class="tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+        Zmień Linię
+      </button>
+      <button type="button" onclick="switchTab('customModes')" id="tab-customModes"
+        class="tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+        Własne Tryby
+      </button>
+    </nav>
+
+    <!-- ZAKŁADKA 1: NOWY BRELOK -->
+    <div id="view-create" class="tab-content panel rounded-2xl p-6 space-y-6">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-300">1. Wybierz linię produktową</label>
+          <span class="text-xs text-slate-500">Określa zestaw dostępnych funkcji</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <label class="cursor-pointer">
+            <input type="radio" name="create_line" value="pet" class="peer sr-only" checked>
+            <div class="p-4 rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 hover:border-slate-700 transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-lg">🐾</span>
+                <span class="text-[10px] font-mono text-slate-500">pet-</span>
+              </div>
+              <div class="text-sm font-bold text-white">Pet</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Identyfikator</div>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="create_line" value="safe" class="peer sr-only">
+            <div class="p-4 rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 hover:border-slate-700 transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-lg">🛡️</span>
+                <span class="text-[10px] font-mono text-slate-500">safe-</span>
+              </div>
+              <div class="text-sm font-bold text-white">Safe</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Zguba + ICE</div>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="create_line" value="pro" class="peer sr-only">
+            <div class="p-4 rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 hover:border-slate-700 transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-lg">💼</span>
+                <span class="text-[10px] font-mono text-slate-500">pro-</span>
+              </div>
+              <div class="text-sm font-bold text-white">Pro</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Biznes + Hub</div>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="create_line" value="home" class="peer sr-only">
+            <div class="p-4 rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 hover:border-slate-700 transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-lg">📶</span>
+                <span class="text-[10px] font-mono text-slate-500">home-</span>
+              </div>
+              <div class="text-sm font-bold text-white">Home</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Wi-Fi QR</div>
+            </div>
+          </label>
+          <label class="cursor-pointer col-span-2 sm:col-span-1">
+            <input type="radio" name="create_line" value="all" class="peer sr-only">
+            <div class="p-4 rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 hover:border-slate-700 transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-lg">⭐</span>
+                <span class="text-[10px] font-mono text-slate-500">all-</span>
+              </div>
+              <div class="text-sm font-bold text-white">All</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Wszystkie 8</div>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end pt-2">
+        <div class="sm:col-span-7">
+          <label class="block text-xs font-semibold text-slate-400 mb-1.5">2. Własny identyfikator (opcjonalnie)</label>
+          <input type="text" id="create_tagId" placeholder="Zostaw puste dla losowego ID (np. pet-a8k2m9)"
+            class="field w-full rounded-xl px-3.5 py-3 text-sm text-slate-100 placeholder-slate-600 font-mono">
+        </div>
+        <div class="sm:col-span-5">
+          <button type="button" onclick="handleCreateTag()"
+            class="w-full py-3 px-5 bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-bold text-sm rounded-xl shadow-lg shadow-sky-500/15 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+            Utwórz brelok w bazie
+          </button>
+        </div>
+      </div>
+
+      <!-- WYNIK GENEROWANIA -->
+      <div id="resultBox" class="hidden pt-6 border-t border-slate-800 space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div class="lg:col-span-8 flex flex-col justify-between space-y-4">
+            <div class="grid grid-cols-3 gap-3 p-4 rounded-xl bg-[#070b14] border border-slate-800">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Identyfikator</span>
+                <span id="resTagBadge" class="text-sm sm:text-base font-bold font-mono text-white mt-0.5 block"></span>
+              </div>
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Status</span>
+                <span id="resStatus" class="text-xs font-bold font-mono text-amber-400 mt-1 block">UNCLAIMED</span>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Kod PIN</span>
+                <span id="resPin" class="text-lg sm:text-xl font-extrabold font-mono text-sky-400 tracking-widest mt-0.5 block">------</span>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <label class="text-[11px] font-semibold text-slate-400 block mb-1">Link Publiczny (do zapisu na chip NFC):</label>
+                <div class="flex gap-2">
+                  <input type="text" id="resTagUrl" readonly class="field w-full rounded-lg px-3 py-2 text-xs text-sky-300 font-mono">
+                  <button type="button" onclick="copyField('resTagUrl', this)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-white shrink-0 transition">Kopiuj</button>
+                </div>
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-400 block mb-1">Link Panelu Klienta (Admin URL):</label>
+                <div class="flex gap-2">
+                  <input type="text" id="resAdminUrl" readonly class="field w-full rounded-lg px-3 py-2 text-xs text-slate-300 font-mono">
+                  <button type="button" onclick="copyField('resAdminUrl', this)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-white shrink-0 transition">Kopiuj</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              <button type="button" id="btnWriteNfc" onclick="writeDirectNfc('resTagUrl', this)"
+                class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span>Zapisz NFC</span>
+              </button>
+
+              <button type="button" onclick="printCardFromElements('resTagBadge', 'resPin', 'resAdminUrl', this)" 
+                class="py-2.5 px-3 bg-white hover:bg-slate-200 text-slate-950 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span>Karta PDF</span>
+              </button>
+
+              <button type="button" onclick="copyMessageFromElements('resTagBadge', 'resPin', 'resAdminUrl', this)" 
+                class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                <span>Instrukcja SMS</span>
+              </button>
+            </div>
+            <button type="button" onclick="writeDirectNfc('resTagUrl', this, true)"
+              class="w-full mt-2.5 py-2.5 px-3 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+              <span>🔒 Zapisz i zablokuj tag (nieodwracalne)</span>
+            </button>
+          </div>
+
+          <div class="lg:col-span-4 flex flex-col items-center justify-center p-5 bg-[#070b14] border border-slate-800 rounded-xl">
+            <div class="p-3 bg-white rounded-xl shadow-md">
+              <div id="resQrCode"></div>
+            </div>
+            <div class="mt-3 flex p-1 bg-slate-900 rounded-lg border border-slate-800">
+              <button type="button" onclick="renderQrMode('public', 'resQrCode', 'btnQrPublic', 'btnQrAdmin')" id="btnQrPublic" class="text-[11px] font-bold px-3 py-1 rounded-md bg-sky-500 text-slate-950 transition">Publiczny</button>
+              <button type="button" onclick="renderQrMode('admin', 'resQrCode', 'btnQrPublic', 'btnQrAdmin')" id="btnQrAdmin" class="text-[11px] font-semibold px-3 py-1 rounded-md text-slate-400 hover:text-white transition">Admin</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZAKŁADKA 2: KARTA / PDF PO ID -->
+    <div id="view-fetchCard" class="tab-content hidden panel rounded-2xl p-6 space-y-6">
+      <div>
+        <h2 class="text-base font-bold text-white">Pobierz dane i wygeneruj kartę PDF po ID</h2>
+        <p class="text-xs text-slate-400 mt-1">Wpisz identyfikator istniejącego breloka, aby odczytać jego PIN, zapisać link na chipie lub pobrać kartę aktywacyjną.</p>
+      </div>
+
+      <div class="flex gap-2.5">
+        <input type="text" id="fetch_tagId" placeholder="Np. pet-9x2m4q..."
+          class="field w-full rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-600 font-mono">
+        <button type="button" onclick="handleFetchTagCard()"
+          class="px-6 py-3 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm rounded-xl shrink-0 transition">
+          Szukaj w bazie
+        </button>
+      </div>
+
+      <div id="fetchResultBox" class="hidden pt-6 border-t border-slate-800 space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div class="lg:col-span-8 flex flex-col justify-between space-y-4">
+            <div class="grid grid-cols-3 gap-3 p-4 rounded-xl bg-[#070b14] border border-slate-800">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Identyfikator</span>
+                <span id="fetchTagBadge" class="text-sm sm:text-base font-bold font-mono text-white mt-0.5 block"></span>
+              </div>
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Status</span>
+                <span id="fetchStatus" class="text-xs font-bold font-mono text-amber-400 mt-1 block">UNCLAIMED</span>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Kod PIN</span>
+                <span id="fetchPin" class="text-lg sm:text-xl font-extrabold font-mono text-sky-400 tracking-widest mt-0.5 block">------</span>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <label class="text-[11px] font-semibold text-slate-400 block mb-1">Link Publiczny (NFC):</label>
+                <div class="flex gap-2">
+                  <input type="text" id="fetchTagUrl" readonly class="field w-full rounded-lg px-3 py-2 text-xs text-sky-300 font-mono">
+                  <button type="button" onclick="copyField('fetchTagUrl', this)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-white shrink-0 transition">Kopiuj</button>
+                </div>
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-400 block mb-1">Link Panelu Klienta:</label>
+                <div class="flex gap-2">
+                  <input type="text" id="fetchAdminUrl" readonly class="field w-full rounded-lg px-3 py-2 text-xs text-slate-300 font-mono">
+                  <button type="button" onclick="copyField('fetchAdminUrl', this)" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-lg text-white shrink-0 transition">Kopiuj</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              <button type="button" onclick="writeDirectNfc('fetchTagUrl', this)"
+                class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span>Zapisz NFC</span>
+              </button>
+
+              <button type="button" onclick="printCardFromElements('fetchTagBadge', 'fetchPin', 'fetchAdminUrl', this)" 
+                class="py-2.5 px-3 bg-white hover:bg-slate-200 text-slate-950 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span>Karta PDF</span>
+              </button>
+
+              <button type="button" onclick="copyMessageFromElements('fetchTagBadge', 'fetchPin', 'fetchAdminUrl', this)" 
+                class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                <span>Instrukcja SMS</span>
+              </button>
+            </div>
+            <button type="button" onclick="writeDirectNfc('fetchTagUrl', this, true)"
+              class="w-full mt-2.5 py-2.5 px-3 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+              <span>🔒 Zapisz i zablokuj tag (nieodwracalne)</span>
+            </button>
+          </div>
+
+          <div class="lg:col-span-4 flex flex-col items-center justify-center p-5 bg-[#070b14] border border-slate-800 rounded-xl">
+            <div class="p-3 bg-white rounded-xl shadow-md">
+              <div id="fetchQrCode"></div>
+            </div>
+            <div class="mt-3 flex p-1 bg-slate-900 rounded-lg border border-slate-800">
+              <button type="button" onclick="renderQrMode('public', 'fetchQrCode', 'btnFetchQrPublic', 'btnFetchQrAdmin')" id="btnFetchQrPublic" class="text-[11px] font-bold px-3 py-1 rounded-md bg-sky-500 text-slate-950 transition">Publiczny</button>
+              <button type="button" onclick="renderQrMode('admin', 'fetchQrCode', 'btnFetchQrPublic', 'btnFetchQrAdmin')" id="btnFetchQrAdmin" class="text-[11px] font-semibold px-3 py-1 rounded-md text-slate-400 hover:text-white transition">Admin</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZAKŁADKA 3: SERIA CSV -->
+    <div id="view-batch" class="tab-content hidden panel rounded-2xl p-6 space-y-6">
+      <div>
+        <h2 class="text-base font-bold text-white">Produkcja Seryjna (Eksport CSV)</h2>
+        <p class="text-xs text-slate-400 mt-1">Wygeneruj paczkę breloków dla partii odlewów i pobierz gotowy arkusz z identyfikatorami, kodami PIN i linkami.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Linia produktowa:</label>
+          <select id="batch_line" class="field w-full rounded-xl px-3.5 py-3 text-sm text-slate-100 font-mono">
+            <option value="pet">Pet — zwierzak (pet-xxxxxxxx)</option>
+            <option value="safe">Safe — zguba + ICE (safe-xxxxxxxx)</option>
+            <option value="pro">Pro — wizytówka, hub, pay, link (pro-xxxxxxxx)</option>
+            <option value="home">Home — Wi-Fi (home-xxxxxxxx)</option>
+            <option value="all">All — wszystkie 8 trybów (all-xxxxxxxx)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Liczba sztuk (1–100):</label>
+          <input type="number" id="batch_count" value="10" min="1" max="100"
+            class="field w-full rounded-xl px-3.5 py-3 text-sm text-slate-100 font-mono">
+        </div>
+      </div>
+
+      <label class="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer"><input type="checkbox" id="batch_withAdmin" class="mt-0.5"><span>Dołącz kolumnę „Link Admina" do CSV <span class="text-amber-400">(wrażliwe: daje pełny dostęp do breloków; nie wysyłaj ani nie zostawiaj tego pliku)</span></span></label>
+
+      <button type="button" id="btnRunBatch" onclick="handleBatchGenerate()"
+        class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm rounded-xl transition flex items-center justify-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        <span>Wygeneruj serię i pobierz CSV</span>
+      </button>
+
+      <div id="batchProgressBox" class="hidden space-y-2">
+        <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+          <div id="batchProgressBar" class="bg-emerald-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="flex justify-between text-xs text-slate-400 font-mono">
+          <span id="batchProgressText">Przygotowywanie...</span>
+          <span id="batchPercentText">0%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZAKŁADKA 4: STATUS PIN -->
+    <div id="view-status" class="tab-content hidden panel rounded-2xl p-6 space-y-6">
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1.5">ID Tagu:</label>
+        <input type="text" id="status_tagId" placeholder="Wklej tagId (np. pet-9x2m4q)..."
+          class="field w-full rounded-xl px-3.5 py-3 text-sm text-slate-100 placeholder-slate-600 font-mono">
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="p-5 bg-[#070b14] border border-slate-800 rounded-xl flex flex-col justify-between space-y-4">
+          <div>
+            <h3 class="text-sm font-bold text-emerald-400">Aktywuj bez PIN-u (ACTIVE)</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">Zdejmuje blokadę startową. Brelok od razu wyświetla profil i udostępnia edycję.</p>
+          </div>
+          <button type="button" onclick="handleSetStatus('active')"
+            class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg transition">
+            Ustaw ACTIVE
+          </button>
+        </div>
+
+        <div class="p-5 bg-[#070b14] border border-slate-800 rounded-xl flex flex-col justify-between space-y-4">
+          <div>
+            <h3 class="text-sm font-bold text-amber-400">Wymagaj PIN-u (UNCLAIMED)</h3>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">Przywraca stan fabryczny. Klient musi wpisać 6-cyfrowy kod przy pierwszym skanie.</p>
+          </div>
+          <button type="button" onclick="handleSetStatus('unclaimed')"
+            class="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-lg transition">
+            Zresetuj do UNCLAIMED
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZAKŁADKA 5: ZMIEŃ LINIĘ -->
+    <div id="view-changeLine" class="tab-content hidden panel rounded-2xl p-6 space-y-6">
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1.5">ID Modyfikowanego Tagu:</label>
+        <input type="text" id="update_tagId" placeholder="Wklej tagId..."
+          class="field w-full rounded-xl px-3.5 py-3 text-sm text-slate-100 placeholder-slate-600 font-mono">
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Wybierz nową linię:</label>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <label class="cursor-pointer">
+            <input type="radio" name="update_line" value="pet" class="peer sr-only" checked>
+            <div class="p-3.5 text-center rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 transition">
+              <span class="block text-lg mb-1">🐾</span>
+              <span class="text-xs font-bold block text-white">Pet</span>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="update_line" value="safe" class="peer sr-only">
+            <div class="p-3.5 text-center rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 transition">
+              <span class="block text-lg mb-1">🛡️</span>
+              <span class="text-xs font-bold block text-white">Safe</span>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="update_line" value="pro" class="peer sr-only">
+            <div class="p-3.5 text-center rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 transition">
+              <span class="block text-lg mb-1">💼</span>
+              <span class="text-xs font-bold block text-white">Pro</span>
+            </div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="update_line" value="home" class="peer sr-only">
+            <div class="p-3.5 text-center rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 transition">
+              <span class="block text-lg mb-1">📶</span>
+              <span class="text-xs font-bold block text-white">Home</span>
+            </div>
+          </label>
+          <label class="cursor-pointer col-span-2 sm:col-span-1">
+            <input type="radio" name="update_line" value="all" class="peer sr-only">
+            <div class="p-3.5 text-center rounded-xl border border-slate-800 bg-[#070b14] peer-checked:border-sky-400 peer-checked:bg-sky-950/30 transition">
+              <span class="block text-lg mb-1">⭐</span>
+              <span class="text-xs font-bold block text-white">All</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <button type="button" onclick="handleUpdateLine()"
+        class="w-full py-3.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm rounded-xl transition">
+        Zaktualizuj linię tagu
+      </button>
+    </div>
+
+    <!-- ZAKŁADKA 6: WŁASNE TRYBY -->
+    <div id="view-customModes" class="tab-content hidden panel rounded-2xl p-6 space-y-6">
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1.5">ID Modyfikowanego Tagu:</label>
+        <input type="text" id="modes_tagId" placeholder="Wklej tagId..."
+          class="field w-full rounded-xl px-3.5 py-3 text-sm text-slate-100 placeholder-slate-600 font-mono">
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Zaznacz dozwolone funkcje:</label>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="pet" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">🐾 Zwierzak</span>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="lost" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">🔑 Zguba</span>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="ice" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">🚑 Karta ICE</span>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="biz" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">💼 Wizytówka</span>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="hub" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">🌐 Social Hub</span>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="pay" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">💳 Płatność</span>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="wifi" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">📶 Wi-Fi</span>
+          </label>
+          <label class="flex items-center gap-3 p-3.5 bg-[#070b14] border border-slate-800 rounded-xl cursor-pointer hover:border-slate-700 transition">
+            <input type="checkbox" name="custom_mode" value="link" class="w-4 h-4 rounded text-sky-500 bg-slate-900 border-slate-700">
+            <span class="text-xs font-semibold text-slate-200">🔗 Link</span>
+          </label>
+        </div>
+      </div>
+
+      <button type="button" onclick="handleUpdateModes()"
+        class="w-full py-3.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm rounded-xl transition">
+        Zapisz wybrany zestaw funkcji
+      </button>
+    </div>
+
+    <!-- DZIENNIK API -->
+    <section class="panel rounded-2xl overflow-hidden">
+      <div class="bg-[#070b14] px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+        <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400">Dziennik żądań API</span>
+        <button type="button" onclick="clearConsole()" class="text-[11px] text-slate-500 hover:text-slate-300 font-mono transition">Wyczyść</button>
+      </div>
+      <div id="consoleLog" class="p-4 bg-[#05080f] font-mono text-xs text-slate-300 overflow-x-auto max-h-56 space-y-2.5">
+        <div class="text-slate-600">// Oczekiwanie na polecenia...</div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const apiUrlInput = document.getElementById('apiUrl');
+    const apiSecretInput = document.getElementById('apiSecret');
+    const saveHint = document.getElementById('saveHint');
+
+    let currentPublicUrl = '';
+    let currentAdminUrl = '';
+    let fetchPublicUrl = '';
+    let fetchAdminUrl = '';
+
+    function loadSavedConfig() {
+      const savedUrl = localStorage.getItem('tapcraft_api_url');
+      localStorage.removeItem('tapcraft_api_secret'); // klucz nie jest już zapamiętywany w przeglądarce
+      if (savedUrl && !savedUrl.includes('trycloudflare.com')) {
+        apiUrlInput.value = savedUrl;
+      } else {
+        apiUrlInput.value = 'https://tapcraft.cytr.us';
+      }
+    }
+
+    function saveConfig() {
+      localStorage.setItem('tapcraft_api_url', apiUrlInput.value.trim());
+      saveHint.classList.remove('opacity-0');
+      setTimeout(() => saveHint.classList.add('opacity-0'), 1500);
+    }
+
+    apiUrlInput.addEventListener('input', saveConfig);
+
+    document.getElementById('toggleSecret').addEventListener('click', () => {
+      apiSecretInput.type = apiSecretInput.type === 'password' ? 'text' : 'password';
+    });
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = 'tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition flex items-center justify-center gap-2';
+      });
+
+      const targetView = document.getElementById('view-' + tabId);
+      const targetBtn = document.getElementById('tab-' + tabId);
+
+      if (targetView) targetView.classList.remove('hidden');
+      if (targetBtn) {
+        targetBtn.className = 'tab-btn flex-1 min-w-[130px] px-3.5 py-2.5 rounded-xl text-xs font-bold bg-sky-500 text-slate-950 shadow-sm transition flex items-center justify-center gap-2';
+      }
+    }
+
+    const consoleLog = document.getElementById('consoleLog');
+
+    function logConsole(method, url, payload, status, responseData) {
+      const time = new Date().toLocaleTimeString();
+      const statusColor = status >= 200 && status < 300 ? 'text-emerald-400' : 'text-rose-400';
+
+      const entry = document.createElement('div');
+      entry.className = 'border-l-2 border-slate-800 pl-3 py-1 space-y-1';
+      entry.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="text-slate-600">[${time}]</span>
+          <span class="font-bold text-sky-400">${method}</span>
+          <span class="text-slate-400 break-all">${url}</span>
+          <span class="font-bold ${statusColor} ml-auto">HTTP ${status}</span>
+        </div>
+        ${payload ? `<div class="text-slate-500">Payload: ${escapeHtml(JSON.stringify(payload))}</div>` : ''}
+        <div class="${statusColor}">${escapeHtml(typeof responseData === 'object' ? JSON.stringify(responseData) : responseData)}</div>
+      `;
+      consoleLog.appendChild(entry);
+      consoleLog.scrollTop = consoleLog.scrollHeight;
+    }
+
+    function clearConsole() {
+      consoleLog.innerHTML = '<div class="text-slate-600">// Dziennik wyczyszczony.</div>';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function callApi(endpoint, body, extraHeaders = {}) {
+      const baseUrl = apiUrlInput.value.trim().replace(/\/+$/, '');
+      const secret = apiSecretInput.value.trim();
+
+      if (!secret) {
+        alert('Wklej klucz X-Api-Secret w górnej sekcji!');
+        return null;
+      }
+
+      const fullUrl = baseUrl + endpoint;
+      try {
+        const res = await fetch(fullUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Api-Secret': secret,
+            ...extraHeaders
+          },
+          body: JSON.stringify(body)
+        });
+
+        let data;
+        const text = await res.text();
+        try { data = JSON.parse(text); } catch { data = text; }
+
+        logConsole('POST', fullUrl, body, res.status, data);
+        return { ok: res.ok, status: res.status, data };
+      } catch (err) {
+        logConsole('POST', fullUrl, body, 0, err.message);
+        return { ok: false, status: 0, data: err.message };
+      }
+    }
+
+    function generateQrToContainer(containerId, url) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      new QRCode(container, {
+        text: url,
+        width: 140,
+        height: 140,
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    function renderQrMode(mode, containerId, btnPubId, btnAdmId) {
+      const btnPublic = document.getElementById(btnPubId);
+      const btnAdmin = document.getElementById(btnAdmId);
+      const isFetch = containerId === 'fetchQrCode';
+      const pubUrl = isFetch ? fetchPublicUrl : currentPublicUrl;
+      const admUrl = isFetch ? fetchAdminUrl : currentAdminUrl;
+
+      const activeCls = 'text-[11px] font-bold px-3 py-1 rounded-md bg-sky-500 text-slate-950 transition';
+      const inactiveCls = 'text-[11px] font-semibold px-3 py-1 rounded-md text-slate-400 hover:text-white transition';
+
+      if (mode === 'public') {
+        generateQrToContainer(containerId, pubUrl);
+        btnPublic.className = activeCls;
+        btnAdmin.className = inactiveCls;
+      } else {
+        generateQrToContainer(containerId, admUrl);
+        btnAdmin.className = activeCls;
+        btnPublic.className = inactiveCls;
+      }
+    }
+
+    async function handleCreateTag() {
+      const line = document.querySelector('input[name="create_line"]:checked').value;
+      const tagId = document.getElementById('create_tagId').value.trim();
+      
+      const payload = { line };
+      if (tagId) payload.tagId = tagId;
+
+      const res = await callApi('/api/create-tag', payload);
+      if (res && res.ok && res.data.tagId) {
+        currentPublicUrl = res.data.tagUrl;
+        currentAdminUrl = res.data.adminUrl;
+
+        document.getElementById('resultBox').classList.remove('hidden');
+        document.getElementById('resTagBadge').textContent = '#' + res.data.tagId;
+        document.getElementById('resStatus').textContent = (res.data.status || 'unclaimed').toUpperCase();
+        document.getElementById('resPin').textContent = res.data.claimPin || 'BRAK';
+        document.getElementById('resTagUrl').value = res.data.tagUrl;
+        document.getElementById('resAdminUrl').value = res.data.adminUrl;
+        
+        renderQrMode('public', 'resQrCode', 'btnQrPublic', 'btnQrAdmin');
+      }
+    }
+
+    async function handleFetchTagCard() {
+      const tagId = document.getElementById('fetch_tagId').value.trim();
+      if (!tagId) { alert('Podaj ID breloka!'); return; }
+
+      const adminKey = document.getElementById('apiAdmin').value.trim();
+      const res = await callApi('/api/get-tag', { tagId }, adminKey ? { 'X-Api-Admin': adminKey } : {});
+      if (!res) return;
+
+      if (res.ok && res.data && res.data.tagId) {
+        fetchPublicUrl = res.data.tagUrl;
+        fetchAdminUrl = res.data.adminUrl || '';
+
+        document.getElementById('fetchResultBox').classList.remove('hidden');
+        document.getElementById('fetchTagBadge').textContent = '#' + res.data.tagId;
+        document.getElementById('fetchStatus').textContent = (res.data.status || 'active').toUpperCase();
+        document.getElementById('fetchPin').textContent = res.data.claimPin || 'AKTYWNY';
+        document.getElementById('fetchTagUrl').value = res.data.tagUrl;
+        document.getElementById('fetchAdminUrl').value = res.data.adminUrl || '';
+        if (res.data.adminLocked) alert('Serwer wymaga klucza X-Api-Admin, żeby pokazać link admina. Wpisz go w górnej sekcji i pobierz ponownie (PIN i link publiczny widać już teraz).');
+
+        renderQrMode('public', 'fetchQrCode', 'btnFetchQrPublic', 'btnFetchQrAdmin');
+      } else {
+        const errorMsg = res.data?.error || (typeof res.data === 'string' ? res.data : 'Brak danych');
+        alert('Nie znaleziono breloka: ' + errorMsg);
+      }
+    }
+
+    async function writeDirectNfc(inputElementId, btnElement, lock = false) {
+      const tagUrl = document.getElementById(inputElementId).value.trim();
+      const originalHtml = btnElement.innerHTML;
+
+      if (!('NDEFReader' in window)) {
+        alert('Przeglądarka nie obsługuje Web NFC (wymagany Chrome na Androidzie).');
+        return;
+      }
+      if (!tagUrl) { alert('Brak linku do zapisania.'); return; }
+      if (lock) {
+        if (!('makeReadOnly' in NDEFReader.prototype)) {
+          alert('Ta przeglądarka nie potrafi blokować tagów (wymagany Chrome 100+ na Androidzie). Zapisz zwykłym przyciskiem i zablokuj tag aplikacją NFC Tools.');
+          return;
+        }
+        if (!confirm('ZAPIS + BLOKADA NA ZAWSZE\n\nTag zostanie zapisany linkiem:\n' + tagUrl + '\n\ni zablokowany. Nie da się go już zmienić ani zapisać ponownie.\n\nZalecenie: najpierw zrób zwykły „Zapisz NFC" i sprawdź skanem telefonu, że link działa.\n\nKontynuować?')) return;
+      }
+
+      try {
+        const ndef = new NDEFReader();
+        btnElement.innerHTML = '<span>Przyłóż tag do telefonu…</span>';
+        await ndef.write({ records: [{ recordType: 'url', data: tagUrl }] });
+        if (lock) {
+          btnElement.innerHTML = '<span>Trzymaj tag przy telefonie – blokuję…</span>';
+          await ndef.makeReadOnly();
+        }
+        btnElement.innerHTML = lock ? '<span>🔒 Zapisano i zablokowano!</span>' : '<span>✓ Zapisano!</span>';
+        logConsole('NFC', tagUrl, { lock }, 200, lock ? 'zapisano i zablokowano' : 'zapisano');
+        setTimeout(() => { btnElement.innerHTML = originalHtml; }, 2600);
+      } catch (err) {
+        btnElement.innerHTML = originalHtml;
+        alert('Błąd NFC: ' + err.message + (lock ? '\n\nJeśli zapis się udał, a blokada nie, tag nadal da się zapisać. Spróbuj ponownie „Zapisz i zablokuj".' : ''));
+      }
+    }
+
+    function copyMessageFromElements(badgeId, pinId, adminUrlId, btnElement) {
+      const tagId = document.getElementById(badgeId).textContent.replace('#', '').trim();
+      const pin = document.getElementById(pinId).textContent.trim();
+      const adminUrl = document.getElementById(adminUrlId).value.trim();
+      if (!adminUrl) { alert('Brak linku do panelu.'); return; }
+      const hasPin = /^\d{4,8}$/.test(pin);
+
+      const msg =
+`Witaj! Oto Twój brelok ${CARD_BRAND} #${tagId}
+
+1. Otwórz swój panel i ustaw brelok (zapisz ten link — dzięki niemu zawsze wrócisz do edycji):
+${adminUrl}
+` + (hasPin ? `
+2. Jeśli po zbliżeniu telefonu do breloka zobaczysz ekran aktywacji, wpisz kod PIN:
+${pin}
+` : '') + `
+Nie udostępniaj tego linku innym osobom — daje dostęp do edycji breloka.`;
+
+      navigator.clipboard.writeText(msg).then(() => {
+        const oldHtml = btnElement.innerHTML;
+        btnElement.innerHTML = '<span>✓ Skopiowano!</span>';
+        setTimeout(() => { btnElement.innerHTML = oldHtml; }, 2000);
+      });
+    }
+
+    function makeHiResQr(url, size) {
+      const holder = document.createElement('div');
+      holder.style.cssText = 'position:fixed;left:-9999px;top:0;';
+      document.body.appendChild(holder);
+      new QRCode(holder, { text: url, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+      const canvas = holder.querySelector('canvas');
+      const dataUrl = canvas ? canvas.toDataURL('image/png') : '';
+      document.body.removeChild(holder);
+      return dataUrl;
+    }
+
+    const CARD_BRAND = 'TapCraft';
+    const CARD_W = 560, CARD_H = 794; // Proporcje A5 (148 x 210 mm)
+
+    // Sztywna siatka pozycjonowania absolutnego z oryginalnym logo SVG
+    function buildCardMarkup(d) {
+      const hasPin = /^\d{4,8}$/.test(d.pinRaw);
+      const pinBand = hasPin
+        ? `<div class="tc-band-txt">
+             <b>Ekran z prośbą o PIN?</b>
+             <span>Jeśli po zbliżeniu telefonu do breloka pojawi się ekran aktywacji, wpisz ten kod:</span>
+           </div>
+           <div class="tc-pin">${d.pinRaw.split('').map(c => '<i>' + c + '</i>').join('')}</div>`
+        : `<div class="tc-band-txt tc-band-wide">
+             <b>PIN nie jest potrzebny.</b>
+             <span>Ten brelok jest już aktywny — wystarczy otworzyć panel z kroku 1.</span>
+           </div>`;
+
+      return `
+<style>
+  .tc, .tc * { box-sizing: border-box; margin: 0; padding: 0; }
+  .tc { position: relative; width: ${CARD_W}px; height: ${CARD_H}px; overflow: hidden; background: #ffffff; color: #0f172a;
+        font-family: 'Inter', 'Segoe UI', Arial, sans-serif; }
+  .tc .a { position: absolute; }
+
+  /* Nagłówek z oryginalnym plikiem SVG */
+  .tc-brand { left: 44px; top: 34px; height: 34px; }
+  .tc-brand img { height: 34px; width: auto; display: block; }
+  .tc-id { right: 44px; top: 43px; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11px; font-weight: 700;
+           letter-spacing: 0.4px; color: #475569; background: #f1f5f9; padding: 5px 10px; border-radius: 6px; line-height: 1; }
+
+  /* Tytuł i podtytuł */
+  .tc-title { left: 44px; top: 96px; width: 472px; font-size: 31px; font-weight: 800; letter-spacing: -0.7px; line-height: 36px; color: #0f172a; }
+  .tc-lead { left: 44px; top: 140px; width: 472px; font-size: 14px; font-weight: 500; line-height: 20px; color: #64748b; }
+
+  /* Panel QR + Krok 01 (miękkie tło, brak ciężkich ramek) */
+  .tc-panel { left: 44px; top: 188px; width: 472px; height: 244px; background: #f1f5f9; border-radius: 20px; }
+  .tc-qr { left: 26px; top: 30px; width: 184px; height: 184px; background: #ffffff; border-radius: 14px; }
+  .tc-qr img { position: absolute; left: 14px; top: 14px; width: 156px; height: 156px; display: block; }
+  .tc-s1 { left: 234px; top: 28px; width: 212px; }
+
+  .tc-n { display: block; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; line-height: 14px; color: #0284c7; margin-bottom: 6px; }
+  .tc-h { display: block; font-size: 16.5px; font-weight: 800; letter-spacing: -0.2px; line-height: 21px; color: #0f172a; margin-bottom: 6px; }
+  .tc-p { display: block; font-size: 12px; font-weight: 500; line-height: 18px; color: #475569; }
+  .tc-or { display: block; margin-top: 12px; font-size: 10.5px; font-weight: 700; line-height: 14px; color: #0f172a; }
+  .tc-link { display: block; margin-top: 4px; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 8.8px; font-weight: 500; line-height: 12px; color: #0369a1; word-break: break-all; text-decoration: underline; }
+
+  /* Kroki 02 i 03 */
+  .tc-s2 { left: 44px; top: 460px; width: 222px; }
+  .tc-s3 { left: 294px; top: 460px; width: 222px; }
+
+  /* Kontrastowy ciemny pasek PIN */
+  .tc-band { left: 44px; top: 586px; width: 472px; height: 92px; background: #0f172a; border-radius: 18px; }
+  .tc-band-txt { position: absolute; left: 24px; top: 0; width: 232px; height: 92px; display: flex; flex-direction: column; justify-content: center; }
+  .tc-band-txt b { display: block; font-size: 13.5px; font-weight: 800; line-height: 18px; color: #ffffff; margin-bottom: 3px; }
+  .tc-band-txt span { display: block; font-size: 10.8px; font-weight: 500; line-height: 15px; color: #cbd5e1; }
+  .tc-band-wide { width: 424px; }
+  .tc-pin { position: absolute; right: 22px; top: 0; height: 92px; width: 200px; text-align: right; font-size: 0; line-height: 0; }
+  .tc-pin i { display: inline-block; font-style: normal; width: 29px; margin-left: 3px; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 28px; font-weight: 700; line-height: 92px; text-align: center; color: #38bdf8; }
+
+  /* Stopka */
+  .tc-rule { left: 44px; top: 706px; width: 472px; height: 1px; background: #e2e8f0; }
+  .tc-warn { left: 44px; top: 718px; width: 472px; font-size: 10.8px; font-weight: 500; line-height: 15.5px; color: #64748b; }
+  .tc-warn b { font-weight: 700; color: #0f172a; }
+  .tc-foot { left: 44px; top: 762px; width: 472px; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; line-height: 12px; color: #94a3b8; display: flex; justify-content: space-between; }
+</style>
+<div class="tc">
+  <div class="a tc-brand"><img src="tapcraft-web/svg/tapcraft-logo-poziome-na-jasnym.svg" alt="${CARD_BRAND}"></div>
+  <div class="a tc-id">Brelok #${d.tagId}</div>
+
+  <div class="a tc-title">Aktywacja Twojego breloka</div>
+  <div class="a tc-lead">To Twoja karta dostępu. Trzy proste kroki i brelok jest gotowy.</div>
+
+  <div class="a tc-panel">
+    <div class="a tc-qr"><img src="${d.qr}" alt="Kod QR"></div>
+    <div class="a tc-s1">
+      <span class="tc-n">KROK 01</span>
+      <span class="tc-h">Zeskanuj kod QR</span>
+      <span class="tc-p">Użyj aparatu w telefonie. Otworzy się Twój panel, w którym ustawiasz brelok.</span>
+      <span class="tc-or">Nie możesz zeskanować? Otwórz link:</span>
+      <span class="tc-link">${d.adminUrl}</span>
+    </div>
+  </div>
+
+  <div class="a tc-s2">
+    <span class="tc-n">KROK 02</span>
+    <span class="tc-h">Ustaw swój brelok</span>
+    <span class="tc-p">W panelu wybierz funkcję (np. wizytówka, zwierzak, Wi-Fi), uzupełnij dane i kliknij „Zapisz zmiany”.</span>
+  </div>
+  <div class="a tc-s3">
+    <span class="tc-n">KROK 03</span>
+    <span class="tc-h">Gotowe</span>
+    <span class="tc-p">Zbliż telefon do breloka — wyświetli się Twój profil. Dane zmienisz w każdej chwili tym samym linkiem.</span>
+  </div>
+
+  <div class="a tc-band">${pinBand}</div>
+
+  <div class="a tc-rule"></div>
+  <div class="a tc-warn"><b>Zachowaj tę kartę lub zapisz link w telefonie</b> — to jedyny sposób, by wrócić do panelu. Link i kod QR dają dostęp do edycji breloka, więc nie udostępniaj ich innym osobom.</div>
+  <div class="a tc-foot"><span>${CARD_BRAND} · Inteligentne breloki NFC</span><span>tapcraft.cytr.us</span></div>
+</div>`;
+    }
+
+    async function printCardFromElements(badgeId, pinId, adminUrlId, btnElement) {
+      if (!window.html2canvas || !window.jspdf) {
+        alert('Nie załadowały się biblioteki PDF. Sprawdź połączenie z internetem.');
+        return;
+      }
+      const oldHtml = btnElement ? btnElement.innerHTML : '';
+      if (btnElement) { btnElement.disabled = true; btnElement.innerHTML = '<span>Generuję...</span>'; }
+
+      try {
+        const tagIdRaw = document.getElementById(badgeId).textContent.replace('#', '').trim();
+        const pinRaw = document.getElementById(pinId).textContent.trim();
+        const adminUrlRaw = document.getElementById(adminUrlId).value.trim();
+        if (!adminUrlRaw) { alert('Brak linku panelu.'); return; }
+
+        const html = buildCardMarkup({
+          tagId: escapeHtml(tagIdRaw),
+          pin: escapeHtml(pinRaw),
+          pinRaw: pinRaw,
+          qr: makeHiResQr(adminUrlRaw, 624),
+          adminUrl: escapeHtml(adminUrlRaw)
+        });
+
+        try {
+          await document.fonts.ready;
+        } catch (e) {}
+
+        const stage = document.createElement('div');
+        stage.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + CARD_W + 'px;height:' + CARD_H + 'px;';
+        stage.innerHTML = html;
+        document.body.appendChild(stage);
+
+        // Czekaj aż oryginalne logo SVG się załaduje przed wykonaniem zrzutu
+        const logoImg = stage.querySelector('.tc-brand img');
+        if (logoImg && !logoImg.complete) {
+          await new Promise(resolve => { logoImg.onload = resolve; logoImg.onerror = resolve; });
+        }
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+        const card = stage.querySelector('.tc');
+        const box = card.getBoundingClientRect();
+        const rectOf = (sel) => {
+          const el = card.querySelector(sel);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height };
+        };
+        const linkRect = rectOf('.tc-link');
+        const qrRect = rectOf('.tc-qr');
+
+        const canvas = await html2canvas(card, {
+          scale: 4,
+          backgroundColor: '#ffffff',
+          allowTaint: true,
+          useCORS: true,
+          logging: false,
+          width: CARD_W,
+          height: CARD_H
+        });
+        document.body.removeChild(stage);
+
+        const PAGE_W = 148, PAGE_H = 210; // Format A5
+        const k = PAGE_W / CARD_W;
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ unit: 'mm', format: [PAGE_W, PAGE_H], orientation: 'portrait', compress: true });
+        pdf.setProperties({ title: 'Karta aktywacyjna ' + CARD_BRAND + ' #' + tagIdRaw });
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, PAGE_W, PAGE_H, undefined, 'FAST');
+
+        [linkRect, qrRect].forEach(r => {
+          if (r) pdf.link(r.x * k, r.y * k, r.w * k, r.h * k, { url: adminUrlRaw });
+        });
+
+        pdf.save(CARD_BRAND + '-' + tagIdRaw.replace(/[^a-z0-9_-]/gi, '_') + '.pdf');
+      } catch (err) {
+        alert('Nie udało się wygenerować PDF: ' + (err && err.message ? err.message : err) + '\n\nWskazówka: Jeśli uruchamiasz plik bezpośrednio z dysku (file://), otwórz folder przez prosty lokalny serwer (np. npx serve), aby przeglądarka zezwoliła na eksport SVG do PDF.');
+      } finally {
+        if (btnElement) { btnElement.disabled = false; btnElement.innerHTML = oldHtml; }
+      }
+    }
+
+    async function handleBatchGenerate() {
+      const line = document.getElementById('batch_line').value;
+      const count = parseInt(document.getElementById('batch_count').value, 10);
+      const btn = document.getElementById('btnRunBatch');
+      const progressBox = document.getElementById('batchProgressBox');
+      const progressBar = document.getElementById('batchProgressBar');
+      const progressText = document.getElementById('batchProgressText');
+      const percentText = document.getElementById('batchPercentText');
+
+      if (!count || count < 1 || count > 100) { alert('Podaj liczbę od 1 do 100!'); return; }
+
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      progressBox.classList.remove('hidden');
+
+      const records = [];
+      for (let i = 1; i <= count; i++) {
+        const percent = Math.round((i / count) * 100);
+        progressBar.style.width = percent + '%';
+        progressText.textContent = `Generowanie ${i} z ${count}...`;
+        percentText.textContent = percent + '%';
+
+        const res = await callApi('/api/create-tag', { line });
+        if (res && res.ok && res.data.tagId) {
+          records.push({
+            tagId: res.data.tagId,
+            pin: res.data.claimPin,
+            line: line,
+            tagUrl: res.data.tagUrl,
+            adminUrl: res.data.adminUrl,
+            createdAt: new Date().toISOString()
+          });
+        }
+      }
+
+      if (records.length > 0) {
+        downloadCsv(records, `tapcraft_batch_${line}_${Date.now()}.csv`, document.getElementById('batch_withAdmin').checked);
+      }
+
+      btn.disabled = false;
+      btn.classList.remove('opacity-50');
+      progressText.textContent = `Gotowe! Wygenerowano ${records.length} szt.`;
+    }
+
+    function downloadCsv(data, filename, withAdmin = false) {
+      const headers = ['Tag ID', 'PIN Aktywacyjny', 'Linia', 'Link Publiczny (NFC)'].concat(withAdmin ? ['Link Admina'] : [], ['Data']);
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = data.map(r => [r.tagId, r.pin, r.line, r.tagUrl].concat(withAdmin ? [r.adminUrl] : [], [r.createdAt]).map(q));
+      const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(e => e.join(';'))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    async function handleSetStatus(newStatus) {
+      const tagId = document.getElementById('status_tagId').value.trim();
+      if (!tagId) { alert('Podaj ID tagu!'); return; }
+      await callApi('/api/update-tag', { tagId, status: newStatus });
+    }
+
+    async function handleUpdateLine() {
+      const tagId = document.getElementById('update_tagId').value.trim();
+      const line = document.querySelector('input[name="update_line"]:checked').value;
+      if (!tagId) { alert('Podaj ID tagu!'); return; }
+      await callApi('/api/update-tag', { tagId, line });
+    }
+
+    async function handleUpdateModes() {
+      const tagId = document.getElementById('modes_tagId').value.trim();
+      const modes = Array.from(document.querySelectorAll('input[name="custom_mode"]:checked')).map(b => b.value);
+      if (!tagId) { alert('Podaj ID tagu!'); return; }
+      if (modes.length === 0) { alert('Wybierz co najmniej 1 tryb!'); return; }
+      await callApi('/api/update-tag', { tagId, modes });
+    }
+
+    function copyField(elementId, btnElement) {
+      const el = document.getElementById(elementId);
+      el.select();
+      navigator.clipboard.writeText(el.value).then(() => {
+        if (btnElement) {
+          const oldText = btnElement.textContent;
+          btnElement.textContent = '✓';
+          setTimeout(() => { btnElement.textContent = oldText; }, 1500);
+        }
+      });
+    }
+
+    loadSavedConfig();
+  </script>
+</body>
+</html>
